@@ -109,8 +109,8 @@ React (Vite) + Zustand  ──REST (axios)──▶  Express API ──▶ Mongo
 **Prerequisites:** Node.js 20+, a MongoDB connection string, and accounts for Cloudinary, Arcjet and Resend.
 
 ```bash
-git clone https://github.com/HiteshBajajft9/chatclone.git
-cd chatclone
+git clone https://github.com/HiteshBajajft9/chitchat.git
+cd chitchat
 npm install --prefix backend
 npm install --prefix frontend
 ```
