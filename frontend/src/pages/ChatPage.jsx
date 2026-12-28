@@ -16,11 +16,11 @@ function ChatPage() {
     <div className="relative w-full max-w-6xl h-[min(800px,calc(100dvh_-_2rem))]">
       <BorderAnimatedContainer>
         {/* LEFT SIDE */}
-        <div className="w-80 bg-slate-800/50 backdrop-blur-sm flex flex-col">
+        <div className="w-80 bg-slate-800/50 backdrop-blur-sm flex flex-col border-r border-slate-700/50">
           <ProfileHeader />
           <ActiveTabSwitch />
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-2">
+          <div className="flex-1 overflow-y-auto p-3 space-y-1">
             {activeTab === "chats" ? <ChatsList /> : <ContactList />}
           </div>
         </div>

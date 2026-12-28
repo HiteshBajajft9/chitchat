@@ -10,8 +10,6 @@ function ProfileHeader() {
   const { isSoundEnabled, toggleSound } = useChatStore();
   const [selectedImg, setSelectedImg] = useState(null);
 
-  console.log("ProfileHeader - Current authUser:", authUser);
-
   const fileInputRef = useRef(null);
 
   const handleImageUpload = (e) => {
@@ -29,14 +27,14 @@ function ProfileHeader() {
   };
 
   return (
-    <div className="p-6 border-b border-slate-700/50">
+    <div className="border-b border-slate-700/50 px-5 py-5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           {/* AVATAR */}
           <div className="avatar online">
             <button
               disabled={isUpdatingProfile}
-              className="size-14 rounded-full overflow-hidden relative group"
+              className="size-12 rounded-full overflow-hidden relative group ring-2 ring-cyan-500/30"
               onClick={() => fileInputRef.current.click()}
             >
               {isUpdatingProfile ? (
@@ -70,15 +68,16 @@ function ProfileHeader() {
               {authUser.username}
             </h3>
 
-            <p className="text-slate-400 text-xs">Online</p>
+            <p className="text-xs text-emerald-400">Online</p>
           </div>
         </div>
 
         {/* BUTTONS */}
-        <div className="flex gap-4 items-center">
+        <div className="flex gap-1 items-center">
           {/* LOGOUT BTN */}
           <button
-            className="text-slate-400 hover:text-slate-200 transition-colors"
+            aria-label="Log out"
+            className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-700/50 hover:text-slate-200"
             onClick={logout}
           >
             <LogOutIcon className="size-5" />
@@ -86,7 +85,8 @@ function ProfileHeader() {
 
           {/* SOUND TOGGLE BTN */}
           <button
-            className="text-slate-400 hover:text-slate-200 transition-colors"
+            aria-label={isSoundEnabled ? "Mute sounds" : "Turn sounds on"}
+            className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-700/50 hover:text-slate-200"
             onClick={() => {
               // play click sound before toggling
               mouseClickSound.currentTime = 0;

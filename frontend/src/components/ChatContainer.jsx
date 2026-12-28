@@ -100,13 +100,15 @@ function ChatContainer() {
       <ChatHeader />
       <div ref={containerRef} onScroll={handleScroll} className="flex-1 px-6 overflow-y-auto py-8">
         {messages.length > 0 && !isMessagesLoading ? (
-          <div className="max-w-3xl mx-auto space-y-6">
+          <div className="max-w-3xl mx-auto space-y-3">
             {/* top of chat: loading indicator, or start-of-conversation marker */}
             {isLoadingOlder && (
               <p className="text-center text-xs text-slate-400">Loading older messages...</p>
             )}
             {!hasMoreMessages && (
-              <p className="text-center text-xs text-slate-500">Start of conversation</p>
+              <p className="mx-auto mb-2 w-fit rounded-full bg-slate-800/60 px-3 py-1 text-[11px] text-slate-400">
+                Start of conversation
+              </p>
             )}
 
             {messages.map((msg) => (
@@ -115,10 +117,10 @@ function ChatContainer() {
                 className={`chat ${msg.senderId === authUser._id ? "chat-end" : "chat-start"}`}
               >
                 <div
-                  className={`chat-bubble relative ${
+                  className={`chat-bubble relative max-w-[75%] px-4 py-2.5 leading-relaxed ${
                     msg.senderId === authUser._id
-                      ? "bg-cyan-600 text-white"
-                      : "bg-slate-800 text-slate-200"
+                      ? "bg-cyan-600 bg-gradient-to-br from-cyan-500 to-cyan-600 text-white shadow-md shadow-cyan-950/40"
+                      : "bg-slate-800/90 text-slate-100 ring-1 ring-slate-700/60"
                   }`}
                 >
                   {/* images finish loading after the scroll, which left the chat short of the
@@ -127,12 +129,16 @@ function ChatContainer() {
                     <img
                       src={msg.image}
                       alt="Shared"
-                      className="rounded-lg h-48 object-cover"
+                      className="rounded-lg max-h-60 object-cover"
                       onLoad={() => stickToBottomRef.current && scrollToBottom()}
                     />
                   )}
-                  {msg.text && <p className="mt-2">{msg.text}</p>}
-                  <p className="text-xs mt-1 opacity-75 flex items-center gap-1">
+                  {msg.text && (
+                    <p className={`whitespace-pre-wrap break-words ${msg.image ? "mt-2" : ""}`}>
+                      {msg.text}
+                    </p>
+                  )}
+                  <p className="mt-1 text-right text-[11px] opacity-70">
                     {new Date(msg.createdAt).toLocaleTimeString(undefined, {
                       hour: "2-digit",
                       minute: "2-digit",

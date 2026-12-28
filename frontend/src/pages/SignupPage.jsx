@@ -17,8 +17,8 @@ function SignupPage() {
     signup(formData.username, formData.email, formData.password);
   };
   return (
-    <div className="w-[80%] flex items-center justify-center p-4 bg-slate-500 rounded-2xl">
-      <div className="relative w-full max-w-6xl md:h-[800px] h-[650px]">
+    <div className="w-full flex items-center justify-center p-4">
+      <div className="relative w-full max-w-5xl h-[min(720px,calc(100dvh_-_2rem))]">
         <BorderAnimatedContainer>
           <div className="w-full flex flex-col md:flex-row">
             {/* Form column - left side */}
@@ -26,13 +26,13 @@ function SignupPage() {
               <div className="w-full max-w-md">
                 {/* HEADING TEXT */}
                 <div className="text-center mb-8">
-                  <MessageCircleIcon className="w-12 h-12 mx-auto text-slate-400 mb-4" />
+                  <MessageCircleIcon className="w-12 h-12 mx-auto text-cyan-400 mb-4" />
                   <h2 className="text-2xl font-bold text-slate-200 mb-2">Create Account</h2>
                   <p className="text-slate-400">Sign up for a new account</p>
                 </div>
 
                 {/* FORM */}
-                <form onSubmit={handleSubmit} className="space-y-6">
+                <form onSubmit={handleSubmit} className="space-y-5">
                   {/* USER NAME */}
                   <div>
                     <label className="auth-input-label">User Name</label>
