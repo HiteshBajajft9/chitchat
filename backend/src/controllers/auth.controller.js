@@ -6,8 +6,17 @@ import { sendWelcomeEmail } from "../email/emailHandlers.js";
 import cloudinary from "../lib/cloudinary.js";
 import { invalidateUserCache } from "../middleware/auth.middleware.js";
 
+// Turn whatever was sent into a trimmed, lowercase string.
+// String() also means an object like { "$gt": "" } can't be slipped into a query.
+const normalizeEmail = (email) =>
+  String(email ?? "")
+    .trim()
+    .toLowerCase();
+
 export const signup = async (req, res) => {
-  const { username, email, password } = req.body;
+  const { username, password } = req.body;
+  // lowercase so the duplicate check and the saved email match the model's lowercase rule
+  const email = normalizeEmail(req.body.email);
 
   try {
     if (!username || !email || !password) {
@@ -23,9 +32,12 @@ export const signup = async (req, res) => {
       return res.status(400).json({ message: "Invalid email format" });
     }
 
-    const user = await User.findOne({ email: email });
-    if (user) {
-      return res.status(400).json({ message: "Email already in use" });
+    // Both email and username are unique in the User model, so check both in one query
+    const existingUser = await User.findOne({ $or: [{ email }, { username }] });
+    if (existingUser) {
+      const message =
+        existingUser.email === email ? "Email already in use" : "Username already taken";
+      return res.status(400).json({ message });
     }
 
     const salt = await bcrypt.genSalt(10);
@@ -56,13 +68,21 @@ export const signup = async (req, res) => {
       }
     }
   } catch (error) {
+    // 11000 = MongoDB duplicate-key error. The check above can miss it if two people
+    // sign up with the same email/username at the same moment; the unique index still stops it.
+    if (error.code === 11000) {
+      const field = Object.keys(error.keyPattern || {})[0];
+      const message = field === "username" ? "Username already taken" : "Email already in use";
+      return res.status(400).json({ message });
+    }
     console.error("Error during signup:", error);
     res.status(500).json({ message: "Internal server error" });
   }
 };
 
 export const login = async (req, res) => {
-  const { email, password } = req.body;
+  const { password } = req.body;
+  const email = normalizeEmail(req.body.email); // users can log in with any capitalisation
 
   if (!email || !password) {
     return res.status(400).json({ message: "Email and password are required" });
@@ -111,25 +131,13 @@ export const updateProfile = async (req, res) => {
       return res.status(400).json({ message: "Profile picture must be a string" });
     }
 
-    console.log(
-      "Profile Pic received - Type:",
-      typeof profilePic,
-      "Length:",
-      profilePic.length,
-      "First 50 chars:",
-      profilePic.substring(0, 50)
-    );
-
     const userId = req.user._id;
     const user = await User.findById(userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
 
-    console.log("Uploading to Cloudinary...");
     const uploadResponse = await cloudinary.uploader.upload(profilePic);
-    console.log("Cloudinary upload successful:", uploadResponse.secure_url);
-    console.log("Full upload response:", uploadResponse);
 
     const updatedUser = await User.findByIdAndUpdate(
       userId,

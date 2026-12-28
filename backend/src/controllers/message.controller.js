@@ -1,7 +1,7 @@
 import Message from "../models/Message.js";
 import User from "../models/User.js";
 import cloudinary from "../lib/cloudinary.js";
-import { getReceiverSocketId, io } from "../lib/socket.js";
+import { emitToUser } from "../lib/socket.js";
 
 export const getContacts = async (req, res) => {
   try {
@@ -78,10 +78,17 @@ export const sendMessage = async (req, res) => {
 
     await newMessage.save();
 
-    const receiverSocketId = getReceiverSocketId(receiverId);
-    if (receiverSocketId) {
-      io.to(receiverSocketId).emit("newMessage", newMessage);
-    }
+    // deliver live to every tab the receiver has open (does nothing if they're offline)
+    emitToUser(receiverId, "newMessage", newMessage);
+
+    // also send it to the sender's own tabs, so their other open tabs show it too.
+    // clientId is the temporary id the sending tab gave its optimistic copy: echoing it back
+    // lets that tab swap the copy for this message instead of showing it twice.
+    const { clientId } = req.body;
+    emitToUser(senderId, "newMessage", {
+      ...newMessage.toObject(),
+      clientId: typeof clientId === "string" ? clientId.slice(0, 64) : undefined,
+    });
 
     res.status(201).json({ message: "Message sent successfully", newMessage });
   } catch (error) {
@@ -94,19 +101,18 @@ export const getChats = async (req, res) => {
   try {
     const loggedInUserId = req.user._id;
 
-    const messages = await Message.find({
-      $or: [{ senderId: loggedInUserId }, { receiverId: loggedInUserId }],
-    });
+    // Ask MongoDB for just the unique partner ids instead of loading every message.
+    // Each query matches an index on Message, so MongoDB can answer it from the index
+    // without reading the messages themselves:
+    //   people I sent to      -> index { senderId, receiverId, ... }
+    //   people who sent to me -> index { receiverId, senderId }
+    const [sentTo, receivedFrom] = await Promise.all([
+      Message.distinct("receiverId", { senderId: loggedInUserId }),
+      Message.distinct("senderId", { receiverId: loggedInUserId }),
+    ]);
 
-    const chatPartners = [
-      ...new Set(
-        messages.map((msg) =>
-          msg.senderId.toString() === loggedInUserId.toString()
-            ? msg.receiverId.toString()
-            : msg.senderId.toString()
-        )
-      ),
-    ];
+    // merge both lists, removing anyone who appears in both
+    const chatPartners = [...new Set([...sentTo, ...receivedFrom].map((id) => id.toString()))];
 
     const chats = await User.find({ _id: { $in: chatPartners } }).select(
       "username email profilePicture"

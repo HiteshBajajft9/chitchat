@@ -27,8 +27,9 @@ export const arcjetProtection = async (req, res, next) => {
       // Verification isn't always possible, so we recommend checking the decision
       // separately.
       // https://docs.arcjet.com/bot-protection/reference#bot-verification
-      res.writeHead(403, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: "Forbidden" }));
+      // return so we stop here: without it, next() below would run the route
+      // handler too and try to send a second response
+      return res.status(403).json({ error: "Forbidden" });
     }
 
     next();

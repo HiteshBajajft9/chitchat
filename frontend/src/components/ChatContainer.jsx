@@ -59,14 +59,20 @@ function ChatContainer() {
     }
 
     // Case 2: a new message arrived at the bottom (or the chat just opened) -> scroll down
-    const lastId = messages[messages.length - 1]?._id;
+    const lastMessage = messages[messages.length - 1];
+    const lastId = lastMessage?._id;
     if (lastId && lastId !== lastMessageIdRef.current) {
       const isFirstLoad = lastMessageIdRef.current === null;
-      scrollToBottom(isFirstLoad ? "auto" : "smooth");
-      stickToBottomRef.current = true;
+      // you just sent it: always show it, even if you were scrolled up reading old messages
+      const isMine = lastMessage.senderId === authUser._id;
+      if (isMine) stickToBottomRef.current = true; // so a late-loading image also keeps us at the bottom
+
+      if (isFirstLoad || isMine || stickToBottomRef.current) {
+        scrollToBottom(isFirstLoad ? "auto" : "smooth");
+      }
       lastMessageIdRef.current = lastId;
     }
-  }, [messages]);
+  }, [messages, authUser._id]);
 
   // Load older messages when the user scrolls near the top
   const handleScroll = async () => {

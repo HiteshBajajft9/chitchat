@@ -116,7 +116,8 @@ export const useChatStore = create((set, get) => ({
     const { selectedUser } = get();
     const { authUser } = useAuthStore.getState(); //to get different store's state without causing re-render of component that uses this store
 
-    const tempId = `temp-${Date.now()}`; // temporary id for optimistic UI update
+    // temporary id for the optimistic copy; random so two tabs can never pick the same one
+    const tempId = `temp-${crypto.randomUUID()}`;
     const optimisticMessage = {
       _id: tempId,
       senderId: authUser._id,
@@ -130,9 +131,14 @@ export const useChatStore = create((set, get) => ({
     set({ messages: [...get().messages, optimisticMessage] });
 
     try {
-      const res = await axiosInstance.post(`/messages/send/${selectedUser._id}`, messageData);
+      // send tempId as clientId: the server echoes it on the socket event to our own tabs
+      const res = await axiosInstance.post(`/messages/send/${selectedUser._id}`, {
+        ...messageData,
+        clientId: tempId,
+      });
       // fixed: swap the temporary message for the real one in the CURRENT list,
-      // so messages that arrived or loaded meanwhile are not lost
+      // so messages that arrived or loaded meanwhile are not lost.
+      // (if the socket event got here first it already swapped it, and this does nothing)
       set({
         messages: get().messages.map((m) => (m._id === tempId ? res.data.newMessage : m)),
       });
@@ -156,13 +162,27 @@ export const useChatStore = create((set, get) => ({
     }
 
     socket.on("newMessage", (newMessage) => {
-      const isMessageSentFromSelectedUser = newMessage.senderId === selectedUser._id;
-      if (!isMessageSentFromSelectedUser) return;
+      const myId = useAuthStore.getState().authUser?._id;
 
+      // only messages in the open conversation: from them to me, or from me (in any tab) to them
+      const isFromThem = newMessage.senderId === selectedUser._id;
+      const isFromMe = newMessage.senderId === myId && newMessage.receiverId === selectedUser._id;
+      if (!isFromThem && !isFromMe) return;
+
+      // Already on screen? Either the same message, or (in the tab that sent it) the
+      // optimistic copy with the matching clientId. Replace it instead of adding a duplicate.
       const currentMessages = get().messages;
+      const index = currentMessages.findIndex(
+        (m) => m._id === newMessage._id || (newMessage.clientId && m._id === newMessage.clientId)
+      );
+      if (index !== -1) {
+        set({ messages: currentMessages.map((m, i) => (i === index ? newMessage : m)) });
+        return; // nothing new to notify about
+      }
+
       set({ messages: [...currentMessages, newMessage] });
 
-      if (get().isSoundEnabled) {
+      if (isFromThem && get().isSoundEnabled) {
         notificationSound.currentTime = 0;
         notificationSound.play().catch((error) => {
           console.error("Error playing notification sound:", error);

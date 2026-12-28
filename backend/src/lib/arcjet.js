@@ -2,6 +2,9 @@ import arcjet, { shield, detectBot, slidingWindow } from "@arcjet/node";
 
 import { ENV } from "./env.js";
 
+// Block for real in production; locally only log, so dev and testing aren't blocked
+const mode = ENV.NODE_ENV === "production" ? "LIVE" : "DRY_RUN";
+
 const aj = arcjet({
   key: ENV.ARCJET_KEY,
   rules: [
@@ -9,7 +12,7 @@ const aj = arcjet({
     shield({ mode: "LIVE" }),
     // Create a bot detection rule
     detectBot({
-      mode: "DRY_RUN", // Blocks requests. Use "DRY_RUN" to log only
+      mode,
       // Block all bots except the following
       allow: [
         "CATEGORY:SEARCH_ENGINE", // Google, Bing, etc
@@ -19,11 +22,11 @@ const aj = arcjet({
         //"CATEGORY:PREVIEW", // Link previews e.g. Slack, Discord
       ],
     }),
-    // Create a token bucket rate limit. Other algorithms are supported.
+    // Sliding-window rate limit: at most 100 requests per IP in any 60 seconds
     slidingWindow({
-      mode: "DRY_RUN", // Blocks requests. Use "DRY_RUN" to log only
-      interval: 60,
-      max: 100, // 1 minute
+      mode,
+      interval: 60, // seconds
+      max: 100,
     }),
   ],
 });

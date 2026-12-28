@@ -18,27 +18,46 @@ const io = new Server(server, {
 
 io.use(socketAuthMiddleware);
 
-export function getReceiverSocketId(userId) {
-  return userSocketMap[userId];
+// Send an event to every open tab/device of a user.
+// Each socket joins a room named after its userId (see below), so emitting to that room
+// reaches all of them. If the user is offline the room is empty and nothing is sent.
+export function emitToUser(userId, event, data) {
+  io.to(userId.toString()).emit(event, data);
 }
 
-const userSocketMap = {}; //userId:socketId
+// userId -> number of open connections (tabs/devices).
+// A user can have several sockets at once, so they only go offline when the count hits 0.
+const connectionCount = new Map();
+const onlineUserIds = () => [...connectionCount.keys()];
 
 io.on("connection", (socket) => {
   console.log("New client connected:", socket.user.username);
   //user can be accessed because of middleware that adds user info to socket object after verifying token
   const userId = socket.userId;
 
-  userSocketMap[userId] = socket.id;
+  socket.join(userId); // put this socket in the user's room
 
-  // used to send event to all connected clients except the one that triggered the event
-  io.emit("getOnlineUsers", Object.keys(userSocketMap)); // send list of online userIds to all clients
+  const count = (connectionCount.get(userId) || 0) + 1;
+  connectionCount.set(userId, count);
 
-  // with socket.on we can listen for events from clients, in this case we listen for "sendMessage" event which is emitted by client when user sends a message
+  if (count === 1) {
+    // first connection: the user just came online, tell everyone
+    io.emit("getOnlineUsers", onlineUserIds());
+  } else {
+    // extra tab: nothing changed for others, but this new tab still needs the list
+    socket.emit("getOnlineUsers", onlineUserIds());
+  }
+
   socket.on("disconnect", () => {
     console.log("Client disconnected:", socket.user.username);
-    delete userSocketMap[userId]; // remove user from online list on disconnect
-    io.emit("getOnlineUsers", Object.keys(userSocketMap)); // update online users for all clients
+    const remaining = connectionCount.get(userId) - 1;
+
+    if (remaining > 0) {
+      connectionCount.set(userId, remaining); // other tabs still open: still online
+    } else {
+      connectionCount.delete(userId); // last tab closed: now offline, tell everyone
+      io.emit("getOnlineUsers", onlineUserIds());
+    }
   });
 });
 

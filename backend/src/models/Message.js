@@ -25,6 +25,8 @@ const messageSchema = new mongoose.Schema(
 );
 // Compound index for chat history: find messages between two users, newest first
 messageSchema.index({ senderId: 1, receiverId: 1, createdAt: -1 });
+// Reverse index for the chats list: find everyone who has messaged a user
+messageSchema.index({ receiverId: 1, senderId: 1 });
 const Message = mongoose.model("Message", messageSchema);
 
 export default Message;
