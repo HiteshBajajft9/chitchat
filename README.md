@@ -44,6 +44,10 @@ Load-tested with [autocannon](https://github.com/mcollina/autocannon) at **100 c
 
 > These absolute numbers are limited by the free-tier MongoDB Atlas cluster (capped at 100 operations/second), which is exactly why cutting database calls had such a large effect.
 
+### 3. Chats list: indexed `distinct` queries
+
+The sidebar's chat list used to load **every message** a user had ever sent or received, just to work out who they had talked to. It now asks MongoDB for the unique partner ids directly with two `distinct` queries, one per direction. A second index on `{ receiverId, senderId }` means both are answered from an index, so no messages are read.
+
 ### Reproduce it
 
 ```bash
@@ -52,6 +56,8 @@ node src/scripts/seed.js      # creates test users + 50,000 messages
 node src/scripts/measure.js   # times the chat-history query and prints docs examined / size
 node src/scripts/cleanup.js   # removes all the test data
 ```
+
+`node src/scripts/lowercase-emails.js --dry-run` is a one-off migration that lowercases emails stored before they were normalised (drop `--dry-run` to apply it).
 
 <!-- TODO: add the exact autocannon command you used, e.g.
 npx autocannon -c 100 -d 30 -H "Cookie: jwt=<token>" http://localhost:3000/api/... -->
@@ -62,10 +68,12 @@ Set `DISABLE_ARCJET=true` while load-testing, otherwise rate limiting blocks the
 ## Features
 
 - **Real-time messaging** over Socket.io, with live online/offline presence
+- **Multiple tabs and devices**: messages reach every open tab, including your own other tabs, and you stay online until the last one closes
+- **Optimistic sending**: messages appear instantly and are swapped for the saved copy, never shown twice
 - **Media sharing**: image uploads stored on Cloudinary
 - **Audio notifications** for incoming messages and keystrokes
-- **Authentication**: JWT stored in HTTP-only cookies, passwords hashed with bcrypt
-- **Abuse protection**: Arcjet rate limiting and bot detection on the API
+- **Authentication**: JWT stored in HTTP-only cookies, passwords hashed with bcrypt, case-insensitive emails
+- **Abuse protection**: Arcjet shield, rate limiting and bot detection on the API (blocking in production, log-only in development)
 - **Onboarding emails** sent through Resend on signup
 - **Responsive UI** built with Tailwind CSS, with Zustand for state management
 
@@ -77,8 +85,16 @@ React (Vite) + Zustand  ──REST (axios)──▶  Express API ──▶ Mongo
         └──────────── Socket.io ◀──────────────┘   newMessage, getOnlineUsers
 ```
 
-- The REST API handles auth, contacts and message history. Sending a message saves it, then pushes it to the receiver's socket if they are online.
-- The socket server keeps a `userId → socketId` map and broadcasts the online-user list on every connect/disconnect.
+- The REST API handles auth, contacts and message history. Sending a message saves it, then pushes it over Socket.io to every tab the receiver has open, and to the sender's other tabs.
+- Each socket joins a room named after its user id, so one emit reaches all of a user's tabs and devices (an empty room means they're offline).
+- Presence counts each user's open connections: the online list is only broadcast when someone's first tab connects or their last tab closes.
+
+### Reliability and security
+
+- Malformed user ids in the URL are rejected with `400` before reaching the database
+- Signup returns a clear `400` for a taken username or email, even when two signups race (MongoDB duplicate-key errors are handled)
+- Emails are trimmed and lowercased, which also stops query objects such as `{ "$gt": "" }` being passed in as an email
+- Client-side routes (`/login`, `/register`) are served correctly in production, so refreshing them works
 
 ### API
 
@@ -135,6 +151,8 @@ RESEND_API_KEY=your_resend_api_key
 EMAIL_FROM=onboarding@yourdomain.com
 EMAIL_FROM_NAME=Chitchat
 ```
+
+Arcjet only blocks requests when `NODE_ENV=production`; in development it logs what it would have blocked. Set `DISABLE_ARCJET=true` to switch it off completely, for example while load-testing.
 
 Run both servers in separate terminals:
 
